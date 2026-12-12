@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
-  parseRepo, looksLikeToken, safeGitHubUrl, countFromLink, aheadText, DEFAULT_REPO, AUTH_KEY,
+  parseRepo, looksLikeToken, safeGitHubUrl, countFromLink, aheadText, AUTH_KEY,
 } from '../js/widgets-github.js';
 
 if (typeof globalThis.addEventListener !== 'function') globalThis.addEventListener = () => {};
@@ -12,9 +12,10 @@ if (typeof globalThis.matchMedia !== 'function') globalThis.matchMedia = () => (
 
 const { WIDGET_TYPES } = await import('../js/widgets.js');
 
-test('the default repository is this project', () => {
-  assert.equal(DEFAULT_REPO, 'rahul-codes-insta/better-tab');
-  assert.deepEqual(parseRepo(DEFAULT_REPO), { owner: 'rahul-codes-insta', repo: 'better-tab' });
+test('a new widget starts without a repository', () => {
+  const { repo } = WIDGET_TYPES.ghrepo.create();
+  assert.equal(repo, '');
+  assert.equal(parseRepo(repo), null);
 });
 
 test('a repository link, extra path and .git all mean owner/repo', () => {
@@ -60,7 +61,6 @@ test('the widget starts at 4×2 and can grow to 4×4', () => {
   assert.equal(t.name, 'GitHub repo');
   assert.equal(t.size, '4x2');
   assert.deepEqual(t.sizes, ['4x2', '4x4']);
-  assert.equal(t.create().repo, DEFAULT_REPO);
   assert.equal(typeof t.mount, 'function');
 });
 

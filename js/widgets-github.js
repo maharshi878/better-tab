@@ -10,7 +10,6 @@
 import * as store from './store.js';
 
 export const AUTH_KEY = 'github:auth';
-export const DEFAULT_REPO = 'rahul-codes-insta/better-tab';
 const FEW = 3; // newest titles to show once the widget is tall enough
 
 const I = {
@@ -442,10 +441,9 @@ export const githubRepoWidget = {
     theme: {}, // its own look ("Default"): white, like the contribution graph
     size: '4x2',
     sizes: ['4x2', '4x4'], // 4×2 is the smallest; 4×4 is as wide and twice as tall
-    create: () => ({ repo: DEFAULT_REPO }),
+    create: () => ({ repo: '' }),
     mount(body, w, api) {
       const d = w.data;
-      if (!d.repo) d.repo = DEFAULT_REPO;
       body.innerHTML = `
         <div class="tw gr">
           <div class="tw-head">
@@ -455,11 +453,12 @@ export const githubRepoWidget = {
             <button type="button" class="tw-btn tw-refresh" aria-label="Refresh" title="Refresh">${I.refresh}</button>
           </div>
           <div class="gr-counts"></div>
-          <div class="gr-more"></div>
-          <div class="tw-msg" hidden></div>
+          <div class="gr-more" role="region" aria-label="Repository activity" tabindex="0" hidden></div>
+          <div class="tw-msg" aria-live="polite" hidden></div>
         </div>`;
       const $ = (s) => body.querySelector(s);
       const title = $('.gr-repo');
+      const refresh = $('.tw-refresh');
       const small = () => !!body.closest('.widget')?.classList.contains('size-4x2');
 
       function fitCounts() {
@@ -528,16 +527,19 @@ export const githubRepoWidget = {
         );
       }
 
+      const spec = parseRepo(d.repo);
+      if (!spec) {
+        title.textContent = 'GitHub repo';
+        refresh.hidden = true;
+        showError('Choose a repository to see its activity.', 'Add repository', () => api.connect?.());
+        return;
+      }
+      title.textContent = `${spec.owner}/${spec.repo}`;
+      title.href = repoHome(spec);
+
       let gen = 0;
       async function go(force = false) {
         const n = ++gen;
-        const spec = parseRepo(d.repo);
-        title.textContent = spec ? `${spec.owner}/${spec.repo}` : (d.repo || DEFAULT_REPO);
-        title.href = spec ? repoHome(spec) : 'https://github.com/';
-        if (!spec) {
-          showError('Use owner/repo, like rahul-codes-insta/better-tab.', 'Settings', () => api.connect?.());
-          return;
-        }
         const auth = await getAuth();
         if (n !== gen || (!body.isConnected && gen > 1)) return;
         const detail = !small();
@@ -547,7 +549,7 @@ export const githubRepoWidget = {
           paint(hit.data);
           if (!force && Date.now() - hit.at < 60000) return;
         } else if (!hit) paintCounts(null);
-        $('.tw-refresh').classList.add('spin');
+        refresh.classList.add('spin');
         try {
           const data = await loadRepo(auth?.token, spec, { detail });
           if (n !== gen || !body.isConnected) return;
@@ -563,11 +565,11 @@ export const githubRepoWidget = {
             refused ? () => api.connect?.() : () => go(true),
           );
         } finally {
-          if (n === gen) $('.tw-refresh').classList.remove('spin');
+          if (n === gen) refresh.classList.remove('spin');
         }
       }
 
-      $('.tw-refresh').addEventListener('click', () => go(true));
+      refresh.addEventListener('click', () => go(true));
       new ResizeObserver(() => fitCounts()).observe($('.gr-counts'));
       const every = Math.max(5, d.every || 15) * 60000;
       const timer = setInterval(() => { if (!body.isConnected) { clearInterval(timer); return; } go(true); }, every);
@@ -581,7 +583,7 @@ export const githubRepoWidget = {
         getAuth().then((auth) => {
           box.innerHTML = `
             <ol class="wcn-steps">
-              <li>The repository, as <b>owner/repo</b>. It starts as rahul-codes-insta/better-tab.</li>
+              <li>Enter a GitHub repository URL or <b>owner/repo</b>.</li>
               <li>Optional: a <a href="https://github.com/settings/tokens" target="_blank" rel="noopener">personal access token</a> with access to the repository. It shows review requests, mentions and failing checks. Public counts don’t need one.</li>
             </ol>
             <input class="w-input wcn-input gr-repo-input" type="text" placeholder="owner/repo" aria-label="Repository" spellcheck="false" autocapitalize="off" autocomplete="off">
@@ -597,7 +599,7 @@ export const githubRepoWidget = {
           const token = box.querySelector('.gr-token');
           const hint = box.querySelector('.wcn-hint');
           const go = box.querySelector('.wcn-go');
-          repo.value = d.repo || DEFAULT_REPO;
+          repo.value = d.repo || '';
           repo.maxLength = 160;
           const quiet = () => {
             hint.classList.remove('err');
@@ -612,7 +614,7 @@ export const githubRepoWidget = {
             const raw = repo.value.trim();
             if (looksLikeToken(raw)) return fail('That looks like a token. Paste it in the token field.');
             const spec = parseRepo(raw);
-            if (!spec) return fail('Use owner/repo, like rahul-codes-insta/better-tab.');
+            if (raw && !spec) return fail('Enter a GitHub repository URL or owner/repo.');
             const typed = token.value.trim();
             go.disabled = true;
             go.textContent = typed ? 'Checking…' : 'Save';
@@ -623,7 +625,7 @@ export const githubRepoWidget = {
                 if (!login) throw Object.assign(new Error('GitHub didn’t accept that token.'), { status: 401 });
                 await setAuth({ token: typed, user: { login, name: String(user.name || login).slice(0, 80) } });
               }
-              d.repo = `${spec.owner}/${spec.repo}`;
+              d.repo = spec ? `${spec.owner}/${spec.repo}` : '';
               memo.clear();
               done();
             } catch (e) {
